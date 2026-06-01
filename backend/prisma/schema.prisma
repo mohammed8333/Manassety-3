@@ -1,0 +1,262 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==============================================================================
+// 1. IDENTITY & CREDENTIALS
+// ==============================================================================
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+  PARENT
+}
+
+model User {
+  id             String          @id @default(uuid()) @db.Uuid
+  email          String          @unique
+  password       String
+  role           Role
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  studentProfile StudentProfile?
+  teacherProfile TeacherProfile?
+  parentProfile  ParentProfile?
+  refreshTokens  RefreshToken[]
+  auditLogs      AuditLog[]
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+
+  @@index([userId])
+  @@index([token])
+}
+
+// ==============================================================================
+// 2. ROLES & PROFILES
+// ==============================================================================
+
+model StudentProfile {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String              @unique @db.Uuid
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullNameAr   String
+  fullNameEn   String?
+  phone        String?
+  dob          DateTime
+  gradeId      String              @db.Uuid
+  grade        Grade               @relation(fields: [gradeId], references: [id])
+  classId      String              @db.Uuid
+  class        Class               @relation(fields: [classId], references: [id])
+  parentLinks  ParentStudentLink[]
+  submissions  AssignmentSubmission[]
+
+  @@index([gradeId])
+  @@index([classId])
+  @@index([fullNameAr])
+}
+
+model TeacherProfile {
+  id             String                @id @default(uuid()) @db.Uuid
+  userId         String                @unique @db.Uuid
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullNameAr     String
+  fullNameEn     String?
+  phone          String
+  specialization String
+  subjectClasses TeacherSubjectClass[]
+  courses        Course[]
+  assignments    Assignment[]
+
+  @@index([fullNameAr])
+}
+
+model ParentProfile {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String              @unique @db.Uuid
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullNameAr   String
+  phone        String
+  nationalId   String              @unique
+  studentLinks ParentStudentLink[]
+
+  @@index([nationalId])
+}
+
+model ParentStudentLink {
+  id               String         @id @default(uuid()) @db.Uuid
+  parentId         String         @db.Uuid
+  parent           ParentProfile  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  studentId        String         @db.Uuid
+  student          StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  relationshipType String         // e.g., Father, Mother, Guardian
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+}
+
+// ==============================================================================
+// 3. ACADEMIC STRUCTURE
+// ==============================================================================
+
+model AcademicYear {
+  id             String                @id @default(uuid()) @db.Uuid
+  name           String                // e.g., "2026/2027"
+  isActive       Boolean               @default(false)
+  subjectClasses TeacherSubjectClass[]
+}
+
+model AcademicStage {
+  id     String  @id @default(uuid()) @db.Uuid
+  name   String  // PRIMARY | PREPARATORY | SECONDARY
+  grades Grade[]
+}
+
+model Grade {
+  id       String         @id @default(uuid()) @db.Uuid
+  name     String         // e.g., "الصف الأول الابتدائي", "الصف الأول الثانوي"
+  stageId  String         @db.Uuid
+  stage    AcademicStage  @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  classes  Class[]
+  subjects Subject[]
+  students StudentProfile[]
+
+  @@index([stageId])
+}
+
+model Class {
+  id             String                @id @default(uuid()) @db.Uuid
+  name           String                // e.g., "1/A"
+  gradeId        String                @db.Uuid
+  grade          Grade                 @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  students       StudentProfile[]
+  subjectClasses TeacherSubjectClass[]
+
+  @@index([gradeId])
+}
+
+model Subject {
+  id             String                @id @default(uuid()) @db.Uuid
+  name           String                // e.g., "اللغة العربية"
+  gradeId        String                @db.Uuid
+  grade          Grade                 @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  subjectClasses TeacherSubjectClass[]
+  courses        Course[]
+
+  @@index([gradeId])
+}
+
+model TeacherSubjectClass {
+  id             String         @id @default(uuid()) @db.Uuid
+  teacherId      String         @db.Uuid
+  teacher        TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subjectId      String         @db.Uuid
+  subject        Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  classId        String         @db.Uuid
+  class          Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  academicYearId String         @db.Uuid
+  academicYear   AcademicYear   @relation(fields: [academicYearId], references: [id])
+
+  @@unique([teacherId, subjectId, classId, academicYearId])
+  @@index([subjectId])
+  @@index([classId])
+}
+
+// ==============================================================================
+// 4. LEARNING MANAGEMENT (LMS) MODULES
+// ==============================================================================
+
+model Course {
+  id          String         @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  subjectId   String         @db.Uuid
+  subject     Subject        @relation(fields: [subjectId], references: [id])
+  teacherId   String         @db.Uuid
+  teacher     TeacherProfile @relation(fields: [teacherId], references: [id])
+  lessons     Lesson[]
+  createdAt   DateTime       @default(now())
+
+  @@index([subjectId])
+  @@index([teacherId])
+}
+
+enum ContentType {
+  TEXT
+  VIDEO
+  DOCUMENT
+}
+
+model Lesson {
+  id          String       @id @default(uuid()) @db.Uuid
+  title       String
+  contentType ContentType
+  fileUrl     String?
+  courseId    String       @db.Uuid
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  orderIndex  Int
+  assignments Assignment[]
+
+  @@index([courseId])
+}
+
+model Assignment {
+  id           String                 @id @default(uuid()) @db.Uuid
+  title        String
+  instructions String
+  dueDate      DateTime
+  lessonId     String                 @db.Uuid
+  lesson       Lesson                 @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  teacherId    String                 @db.Uuid
+  teacher      TeacherProfile         @relation(fields: [teacherId], references: [id])
+  submissions  AssignmentSubmission[]
+
+  @@index([lessonId])
+  @@index([teacherId])
+}
+
+model AssignmentSubmission {
+  id           String         @id @default(uuid()) @db.Uuid
+  assignmentId String         @db.Uuid
+  assignment   Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId    String         @db.Uuid
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fileUrl      String
+  grade        Float?
+  feedback     String?
+  submittedAt  DateTime       @default(now())
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
+// ==============================================================================
+// 5. AUDITING & LOGGING
+// ==============================================================================
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  ipAddress String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
