@@ -1,0 +1,46 @@
+name: Deploy Flutter Web to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Setup Java Runtime
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '11'
+
+      - name: Setup Flutter stable SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.10.x'
+          channel: 'stable'
+          cache: true
+
+      - name: Get Pub Dependencies
+        working-directory: ./frontend
+        run: flutter pub get
+
+      - name: Build Flutter Web Bundle
+        working-directory: ./frontend
+        # Build with base-href matching your repository name: /Manassety-3/
+        run: flutter build web --release --base-href "/Manassety-3/"
+
+      - name: Deploy to GitHub Pages 🚀
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: frontend/build/web
+          branch: gh-pages # Deploys automatically to gh-pages branch
+          token: ${{ secrets.GITHUB_TOKEN }}
