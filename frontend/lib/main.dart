@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'core/network/api_client.dart';
 import 'data/repositories/academic_repository_impl.dart';
+import 'data/repositories/courses_repository_impl.dart';
 import 'presentation/bloc/academic/academic_bloc.dart';
 import 'presentation/bloc/academic/academic_event.dart';
 import 'presentation/bloc/academic/academic_state.dart';
+import 'presentation/bloc/courses/courses_bloc.dart';
 
 void main() {
   runApp(const ManassetyApp());
@@ -19,12 +21,16 @@ class ManassetyApp extends StatelessWidget {
     // 1. Initialize Network Client & Repositories locally
     final apiClient = ApiClient(baseUrl: 'http://localhost:3000/api/v1');
     final academicRepository = AcademicRepositoryImpl(apiClient: apiClient);
+    final coursesRepository = CoursesRepositoryImpl(apiClient: apiClient);
 
     return MultiBlocProvider(
       providers: [
         BlocProvider<AcademicBloc>(
           create: (context) => AcademicBloc(repository: academicRepository)
             ..add(FetchStagesRequested()), // Trigger live fetch on startup
+        ),
+        BlocProvider<CoursesBloc>(
+          create: (context) => CoursesBloc(repository: coursesRepository),
         ),
       ],
       child: MaterialApp(
