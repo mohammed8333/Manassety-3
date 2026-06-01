@@ -38,12 +38,15 @@ model RefreshToken {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  token     String   @unique
+  tokenHash String   @unique
+  deviceId  String?
+  ipAddress String?
   expiresAt DateTime
   revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
 
   @@index([userId])
-  @@index([token])
+  @@index([tokenHash])
 }
 
 // ==============================================================================
