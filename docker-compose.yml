@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  # --- PostgreSQL Database ---
+  postgres:
+    image: postgres:15-alpine
+    container_name: manassety_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ManassetyPassword2026!
+      POSTGRES_DB: manassety_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - manassety_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d manassety_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- Redis Caching Server ---
+  redis:
+    image: redis:7-alpine
+    container_name: manassety_redis
+    restart: always
+    command: redis-server --requirepass RedisPassword2026!
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - manassety_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "RedisPassword2026!", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- MinIO (S3 Compatible Local Storage) ---
+  minio:
+    image: minio/minio
+    container_name: manassety_minio
+    restart: always
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minio_access_key
+      MINIO_ROOT_PASSWORD: minio_secret_key
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - manassety_network
+
+  # --- NestJS Backend Service (for local containerized testing) ---
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: manassety_backend
+    restart: always
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DATABASE_URL=postgresql://postgres:ManassetyPassword2026!@postgres:5432/manassety_db?schema=public
+      - REDIS_URL=redis://:RedisPassword2026!@redis:6379
+      - JWT_ACCESS_SECRET=super_secret_access_key_manassety_2_2026_change_me
+      - JWT_REFRESH_SECRET=super_secret_refresh_key_manassety_2_2026_change_me
+      - JWT_ACCESS_EXPIRATION=900s
+      - JWT_REFRESH_EXPIRATION=604800s
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - manassety_network
+
+networks:
+  manassety_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  minio_data:
+    driver: local
